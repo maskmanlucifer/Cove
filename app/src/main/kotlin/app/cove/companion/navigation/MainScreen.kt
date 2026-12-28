@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import app.cove.companion.container
@@ -88,7 +90,11 @@ fun MainScreen(nav: Nav) {
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Cove.colors.canvas.copy(alpha = 0.92f), Cove.colors.canvas))),
             )
         }
-        if (!(oneThing && tab == Tab.Today)) CoveDock(tab, onSelect = select, onVoice = { nav.go(Routes.Voice) }, onPreview = select)
+        // A slide may pass over Today in one-thing mode; the dock stays until the finger lets go.
+        var choosing by remember { mutableStateOf(false) }
+        if (choosing || !(oneThing && tab == Tab.Today)) {
+            CoveDock(tab, onSelect = select, onVoice = { nav.go(Routes.Voice) }, onPreview = select, onOpenChange = { choosing = it })
+        }
         UndoToastHost(Modifier.align(Alignment.TopCenter))
     }
 }

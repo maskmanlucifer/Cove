@@ -65,10 +65,16 @@ class DockSwitcherTest {
     }
 
     @Test
-    fun aLittlePastEitherEndStillCountsButDownToTheOrbDoesNot() {
-        assertEquals(0, DockSwitcher.pageToward(left = -20f, up = 100f))
+    fun slidingPastEitherEndKeepsTheFirstOrLastPage() {
+        assertEquals(0, DockSwitcher.pageToward(left = -100f, up = 0f))
+        assertEquals(0, DockSwitcher.pageToward(left = -100f, up = -20f))
         assertEquals(4, DockSwitcher.pageToward(left = 100f, up = -20f))
+    }
+
+    @Test
+    fun downToTheOrbPicksNothing() {
         assertNull(DockSwitcher.pageToward(left = 0f, up = -100f))
-        assertNull(DockSwitcher.pageToward(left = -100f, up = 0f))
+        assertNull(DockSwitcher.pageToward(left = 50f, up = -100f))
+        assertNull(DockSwitcher.pageToward(left = -50f, up = -100f))
     }
 }
