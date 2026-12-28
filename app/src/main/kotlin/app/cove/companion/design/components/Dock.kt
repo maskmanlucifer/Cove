@@ -7,6 +7,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -15,14 +18,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -34,12 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -50,16 +52,20 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.cove.companion.design.Cove
+import app.cove.companion.design.CoveIcon
 import app.cove.companion.design.CoveIcons
 import app.cove.companion.design.CoveShapes
 import app.cove.companion.design.CoveType
 import app.cove.companion.design.LocalReduceMotion
 import app.cove.companion.design.ReducedMotionMillis
-import kotlin.math.floor
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Top-level destinations, in swipe order: Me sits left of Today, and the pages used most sit closest to Today. */
 enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
@@ -75,38 +81,41 @@ val SwipePages: List<Tab> = Tab.entries
 
 /** Pure pieces of the dock, kept apart from the composable so they can be unit tested. */
 object DockSwitcher {
-    /** How long the page list stays up after a tap before it settles away on its own. */
+    /** How long the dial stays up after a tap before it settles away on its own. */
     const val AUTO_COLLAPSE_MS = 4000L
 
-    /**
-     * How far a finger must move before it picks rows. The list sits level with the dots, so a smaller wobble during a
-     * tap must not change the page.
-     */
-    val DRAG_START = 20.dp
+    /** How far from the middle of the dots a finger must be to pick a page, so a wobble during a tap changes nothing. */
+    val DRAG_START = 40.dp
 
     val pageCount: Int get() = SwipePages.size
 
     /** Which page dot is lit for [tab]. */
     fun pageIndex(tab: Tab): Int = SwipePages.indexOf(tab)
 
-    /** Spoken description of a row in the page list, e.g. "Plan, page 3 of 5". */
+    /** Spoken description of a page on the dial, e.g. "Plan, page 3 of 5". */
     fun tabDescription(tab: Tab): String = "${tab.label}, page ${pageIndex(tab) + 1} of $pageCount"
 
-    /** Open the list unless it is already open; the same tap closes it. */
+    /** Open the dial unless it is already open; the same tap closes it. */
     fun toggle(expanded: Boolean): Boolean = !expanded
 
     /** Spoken description of the page dots, e.g. "Page 3 of 5, Plan. Tap to choose a page". */
     fun pillDescription(tab: Tab): String = "Page ${pageIndex(tab) + 1} of $pageCount, ${tab.label}. Tap to choose a page"
 
+    /** Where page [index] sits on the quarter circle, in degrees: 90 is straight up (the first page), 0 is straight left (the last). */
+    fun angleOf(index: Int, count: Int = pageCount): Float = 90f - index * 90f / (count - 1)
+
     /**
-     * The row level with a finger [y] px below the top of the list's first row, rows [rowHeight] px tall. The finger may
-     * stay on the dots: only its height counts. Above the list counts as the first row; below the list is no row.
+     * The page in the direction of a finger [left] px to the left of and [up] px above the middle of the dots. Only the
+     * direction counts, not the distance. A finger that points well away from the dial, such as down to the orb, picks nothing.
      */
-    fun rowAt(y: Float, rowHeight: Float, count: Int = pageCount): Int? = when {
-        y < 0f -> 0
-        y >= rowHeight * count -> null
-        else -> floor(y / rowHeight).toInt()
+    fun pageToward(left: Float, up: Float, count: Int = pageCount): Int? {
+        val degrees = Math.toDegrees(atan2(up, left).toDouble()).toFloat()
+        if (degrees < -DIAL_SLACK || degrees > 90f + DIAL_SLACK) return null
+        return ((90f - degrees) / (90f / (count - 1))).roundToInt().coerceIn(0, count - 1)
     }
+
+    /** Degrees past either end of the dial that still count as its first or last page. */
+    private const val DIAL_SLACK = 25f
 }
 
 /** The page dots, stacked: the current page is a tall green bar, the others small muted dots. */
@@ -124,12 +133,12 @@ private fun PageDots(active: Int) {
 }
 
 /**
- * Floating dock at the bottom right: the page dots above the voice orb. Tapping the dots opens the page list beside the
- * dock, low enough for the thumb, and a tap on a row goes there. Pressing the dots and sliding along the list moves through the pages as the finger passes each
- * row, with a light tick, and letting go keeps the page. A tap elsewhere, Back, or four seconds of nothing closes the
- * list. Place it in a full-size box.
+ * Floating dock at the bottom right: the page dots above the voice orb. Tapping the dots opens [PageDial], a quarter
+ * circle of pages around them, and a tap on a page goes there. Pressing the dots and sliding towards a page moves through
+ * the pages as the finger turns, with a light tick, and letting go keeps the page. A tap elsewhere, Back, or four
+ * seconds of nothing closes the dial. Place it in a full-size box.
  *
- * @param onPreview called as a drag passes over each row, so the page behind can follow the finger. Leave it null
+ * @param onPreview called as a drag points at each page, so the page behind can follow the finger. Leave it null
  * where switching pages means leaving the screen; [onSelect] then fires once, on release.
  */
 @Composable
@@ -156,9 +165,6 @@ fun CoveDock(
     val current by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
     val preview by rememberUpdatedState(onPreview)
-    val coords = remember { arrayOfNulls<LayoutCoordinates>(2) }
-    val rowPx = with(LocalDensity.current) { DockRowHeight.toPx() }
-    val listPadPx = with(LocalDensity.current) { DockListPadding.toPx() }
     val dragStartPx = with(LocalDensity.current) { DockSwitcher.DRAG_START.toPx() }
     val pick: (Tab) -> Unit = { tab -> expanded = false; if (tab != current) select(tab) }
     val c = Cove.colors
@@ -173,13 +179,11 @@ fun CoveDock(
                         Modifier.fillMaxSize().background(c.canvas.copy(alpha = 0.6f))
                             .clickable(remember { MutableInteractionSource() }, indication = null) { expanded = false },
                     )
-                    PageList(
-                        highlighted = hovered ?: selected,
-                        onPick = pick,
-                        modifier = Modifier.align(Alignment.BottomEnd)
-                            .padding(start = 8.dp, end = DockEnd + DockWidth + 8.dp, bottom = DockBottom)
-                            .onGloballyPositioned { coords[1] = it },
+                    val pop = if (reduce) Modifier else Modifier.animateEnterExit(
+                        enter = scaleIn(tween(200), initialScale = 0.8f, transformOrigin = TransformOrigin(1f, 1f)),
+                        exit = scaleOut(tween(160), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 1f)),
                     )
+                    PageDial(highlighted = hovered ?: selected, onPick = pick, modifier = Modifier.align(Alignment.BottomEnd).then(pop))
                 }
             }
             Column(
@@ -190,8 +194,7 @@ fun CoveDock(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    Modifier.size(48.dp, 64.dp)
-                        .onGloballyPositioned { coords[0] = it }
+                    Modifier.size(48.dp, DotsHeight)
                         .semantics(mergeDescendants = true) {
                             contentDescription = DockSwitcher.pillDescription(selected)
                             stateDescription = if (expanded) "Expanded" else "Collapsed"
@@ -207,13 +210,14 @@ fun CoveDock(
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                     if (!change.pressed) break
-                                    if (!dragging && (change.position - down.position).getDistance() > dragStartPx) dragging = true
+                                    val left = size.width / 2f - change.position.x
+                                    val up = size.height / 2f - change.position.y
+                                    val out = hypot(left, up) > dragStartPx
+                                    if (out) dragging = true
                                     if (!dragging) continue
                                     change.consume()
-                                    val dots = coords[0] ?: continue
-                                    val list = coords[1]?.takeIf { it.isAttached } ?: continue
-                                    val y = list.localPositionOf(dots, change.position).y - listPadPx
-                                    val tab = DockSwitcher.rowAt(y, rowPx)?.let { SwipePages[it] }
+                                    if (!out) continue
+                                    val tab = DockSwitcher.pageToward(left, up)?.let { SwipePages[it] }
                                     if (tab != null && tab != hovered) {
                                         hovered = tab
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -237,35 +241,44 @@ fun CoveDock(
     }
 }
 
-/** The list of pages beside the dock; [highlighted] is the current page, or the row under a dragging finger. */
+/** The pages on a quarter ring around the dots; [highlighted] is the current page, or the one a dragging finger points at. */
 @Composable
-private fun PageList(highlighted: Tab, onPick: (Tab) -> Unit, modifier: Modifier) {
+private fun PageDial(highlighted: Tab, onPick: (Tab) -> Unit, modifier: Modifier) {
     val c = Cove.colors
-    Column(
-        modifier.width(220.dp)
-            .shadow(16.dp, RoundedCornerShape(20.dp), ambientColor = shadowColor(), spotColor = shadowColor())
-            .background(c.card, RoundedCornerShape(20.dp)).padding(DockListPadding),
-    ) {
-        SwipePages.forEach { tab ->
+    // In dark mode the card colour disappears over the tinted cards behind the dial.
+    val band = if (c.isDark) c.wellStrong else c.card
+    Box(modifier.size(DialRight + DialRadius + DialBand / 2, DialBottom + DialRadius + DialBand / 2)) {
+        Canvas(Modifier.matchParentSize()) {
+            val radius = DialRadius.toPx()
+            val middle = Offset(size.width - DialRight.toPx(), size.height - DialBottom.toPx())
+            drawArc(
+                band, startAngle = 180f, sweepAngle = 90f, useCenter = false,
+                topLeft = middle - Offset(radius, radius), size = Size(radius * 2, radius * 2),
+                style = Stroke(DialBand.toPx(), cap = StrokeCap.Round),
+            )
+        }
+        SwipePages.forEachIndexed { i, tab ->
             val on = tab == highlighted
-            Row(
-                Modifier.fillMaxWidth().height(DockRowHeight)
-                    .background(if (on) c.ink else Color.Transparent, RoundedCornerShape(14.dp))
+            val angle = Math.toRadians(DockSwitcher.angleOf(i).toDouble())
+            Column(
+                Modifier.align(Alignment.BottomEnd)
+                    .padding(
+                        end = DialRight + DialRadius * cos(angle).toFloat() - DialItem / 2,
+                        bottom = DialBottom + DialRadius * sin(angle).toFloat() - DialItem / 2,
+                    )
+                    .size(DialItem)
+                    .background(if (on) c.ink else Color.Transparent, CircleShape)
                     .semantics(mergeDescendants = true) {
                         role = Role.Tab
                         selected = on
                         contentDescription = DockSwitcher.tabDescription(tab)
                     }
-                    .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(tab) }
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(tab) },
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CoveText(
-                    tab.label, Modifier.weight(1f),
-                    style = CoveType.Body.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (on) c.onInk else c.ink, maxLines = 1,
-                )
-                if (tab == Tab.Me) CoveText("Settings", style = CoveType.Meta, color = if (on) c.onInk else c.muted, maxLines = 1)
+                CoveIcon(if (on) tab.selectedIcon else tab.icon, if (on) c.onInk else c.ink, size = 22.dp)
+                CoveText(tab.label, style = CoveType.Label, color = if (on) c.onInk else c.ink, maxLines = 1)
             }
         }
     }
@@ -276,8 +289,12 @@ private fun shadowColor(): Color = Cove.colors.shadow.copy(alpha = if (Cove.colo
 
 private val DockEnd = 20.dp
 
-/** Orb or dots (48 dp) plus the capsule's padding. */
-private val DockWidth = 56.dp
-private val DockRowHeight = 48.dp
-private val DockListPadding = 6.dp
+private val DotsHeight = 64.dp
+
+/** The middle of the dots, measured from the right and bottom edges: capsule padding, orb, gap, then half the dots. */
+private val DialRight = DockEnd + 4.dp + 24.dp
+private val DialBottom = DockBottom + 4.dp + 48.dp + 4.dp + DotsHeight / 2
+private val DialRadius = 164.dp
+private val DialItem = 62.dp
+private val DialBand = 74.dp
 private const val DOCK_MAX_FONT_SCALE = 1.3f

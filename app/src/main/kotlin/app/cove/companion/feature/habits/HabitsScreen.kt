@@ -51,7 +51,6 @@ import app.cove.companion.design.components.DockClearance
 import app.cove.companion.design.components.Tab
 import app.cove.companion.design.components.coveTopInset
 import app.cove.companion.design.components.pressable
-import app.cove.companion.navigation.DebugLaunch
 import app.cove.companion.navigation.Nav
 import app.cove.companion.navigation.Routes
 
@@ -98,12 +97,7 @@ fun HabitsScreen(nav: Nav) {
         }
         CoveDock(
             Tab.Me,
-            onSelect = { tab ->
-                if (tab == Tab.Me) nav.back() else {
-                    DebugLaunch.tab = tab.name
-                    nav.home()
-                }
-            },
+            onSelect = nav::openTab,
             onVoice = { nav.go(Routes.Voice) },
         )
     }

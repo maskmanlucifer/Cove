@@ -52,11 +52,23 @@ class DockSwitcherTest {
     }
 
     @Test
-    fun dragPicksTheRowUnderTheFinger() {
-        assertEquals(0, DockSwitcher.rowAt(-40f, 48f))
-        assertEquals(0, DockSwitcher.rowAt(10f, 48f))
-        assertEquals(2, DockSwitcher.rowAt(48f * 2 + 1, 48f))
-        assertEquals(4, DockSwitcher.rowAt(48f * 5 - 1, 48f))
-        assertNull(DockSwitcher.rowAt(48f * 5, 48f))
+    fun pagesFanFromUpToLeft() {
+        assertEquals(listOf(90f, 67.5f, 45f, 22.5f, 0f), SwipePages.indices.map { DockSwitcher.angleOf(it) })
+    }
+
+    @Test
+    fun dragPicksThePageTheFingerPointsAt() {
+        assertEquals(0, DockSwitcher.pageToward(left = 0f, up = 100f))
+        assertEquals(2, DockSwitcher.pageToward(left = 100f, up = 100f))
+        assertEquals(2, DockSwitcher.pageToward(left = 400f, up = 400f))
+        assertEquals(4, DockSwitcher.pageToward(left = 100f, up = 0f))
+    }
+
+    @Test
+    fun aLittlePastEitherEndStillCountsButDownToTheOrbDoesNot() {
+        assertEquals(0, DockSwitcher.pageToward(left = -20f, up = 100f))
+        assertEquals(4, DockSwitcher.pageToward(left = 100f, up = -20f))
+        assertNull(DockSwitcher.pageToward(left = 0f, up = -100f))
+        assertNull(DockSwitcher.pageToward(left = -100f, up = 0f))
     }
 }

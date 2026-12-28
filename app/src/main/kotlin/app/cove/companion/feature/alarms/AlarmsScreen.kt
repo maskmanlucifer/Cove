@@ -107,7 +107,7 @@ fun AlarmsScreen(nav: Nav) {
                 item { Spacer(Modifier.height(20.dp)); Bedtime(state.bedtime) { nav.go(Routes.alarmEdit(it)) } }
             }
         }
-        CoveDock(Tab.Me, onSelect = { nav.back() }, onVoice = { nav.go(Routes.Voice) })
+        CoveDock(Tab.Me, onSelect = nav::openTab, onVoice = { nav.go(Routes.Voice) })
     }
 }
 

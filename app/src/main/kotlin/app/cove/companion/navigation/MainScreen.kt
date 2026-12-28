@@ -63,7 +63,9 @@ private fun PageHost(state: PagerState, nav: Nav, openMe: () -> Unit) {
 @Composable
 fun MainScreen(nav: Nav) {
     val container = LocalContext.current.container
-    val start = Tab.entries.firstOrNull { it.name.equals(DebugLaunch.tab, true) } ?: Tab.Today
+    val start = remember {
+        nav.nextTab?.also { nav.nextTab = null } ?: Tab.entries.firstOrNull { it.name.equals(DebugLaunch.tab, true) } ?: Tab.Today
+    }
     val pager = rememberPagerState(initialPage = Pages.indexOf(start)) { Pages.size }
     val scope = rememberCoroutineScope()
     val tab = Pages[pager.currentPage]

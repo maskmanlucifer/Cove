@@ -153,12 +153,12 @@ internal fun BudgetBar(fraction: Float, over: Boolean, modifier: Modifier = Modi
     }
 }
 
-/** The floating dock on pushed Money screens: Money stays selected, other tabs go home. */
+/** The floating dock on pushed Money screens: Money stays selected, other pages open from it. */
 @Composable
 internal fun MoneyDock(nav: Nav, modifier: Modifier = Modifier) {
     CoveDock(
         Tab.Money,
-        onSelect = { if (it == Tab.Money) nav.back() else nav.home() },
+        onSelect = nav::openTab,
         onVoice = { nav.go(Routes.Voice) },
         modifier = modifier,
     )
