@@ -10,44 +10,40 @@ import androidx.compose.ui.unit.dp
 import app.cove.companion.data.local.entity.SettingsEntity
 import app.cove.companion.design.components.PillButton
 import app.cove.companion.design.components.Segmented
-import app.cove.companion.feature.me.RowDivider
-import app.cove.companion.feature.me.SettingsGroup
 import app.cove.companion.feature.me.SettingsRow
 import app.cove.companion.feature.me.SheetCaption
 import app.cove.companion.feature.me.SheetHeading
 import app.cove.companion.feature.plan.PlanSheet
 
-/** Me rows for the app lock; the extra rows appear once the lock is on. */
+/**
+ * "App lock": on or off, and while it is on, how long Cove may stay in the background and whether recents hides it.
+ * Turning it on asks for the fingerprint or PIN first; [onUnavailable] is called when the phone has no screen lock.
+ */
 @Composable
-fun SecurityGroup(
-    s: SettingsEntity,
-    onLockToggle: (Boolean) -> Unit,
-    onLockAfter: () -> Unit,
-    onHideInRecents: (Boolean) -> Unit,
-) {
-    SettingsGroup("Security") {
-        SettingsRow("App lock", checked = s.biometricLock, onCheck = onLockToggle)
-        if (s.biometricLock) {
-            RowDivider()
-            SettingsRow("Lock after", value = LockAfter.fromKey(s.lockAfter).label, onClick = onLockAfter)
-            RowDivider()
-            SettingsRow("Hide in recents", checked = s.hideInRecents, onCheck = onHideInRecents)
-        }
-    }
-}
-
-/** Sheet choosing how long Cove may stay in the background before locking. */
-@Composable
-fun LockAfterSheet(current: String, onPick: (LockAfter) -> Unit, onDismiss: () -> Unit) {
+fun AppLockSheet(s: SettingsEntity, update: ((SettingsEntity) -> SettingsEntity) -> Unit, onUnavailable: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     PlanSheet(onDismiss, gap = 16) {
-        SheetHeading("Lock after")
-        Segmented(
-            LockAfter.entries.map { it.label },
-            LockAfter.entries.indexOf(LockAfter.fromKey(current)),
-            { onPick(LockAfter.entries[it]) },
-            Modifier.fillMaxWidth(), fillWidth = true,
-        )
-        SheetCaption("How long Cove can be in the background before it asks you to unlock again. Alarms and reminders still work while it is locked.")
+        SheetHeading("App lock")
+        Segmented(listOf("On", "Off"), if (s.biometricLock) 0 else 1, { i ->
+            val host = context.findFragmentActivity()
+            when {
+                (i == 0) == s.biometricLock -> Unit
+                i == 1 -> update { it.copy(biometricLock = false) }
+                host == null || Authenticator.availability(context) == AuthAvailability.None -> onUnavailable()
+                else -> Authenticator.prompt(host, "Turn on app lock", null) { ok -> if (ok) update { it.copy(biometricLock = true) } }
+            }
+        }, Modifier.fillMaxWidth(), fillWidth = true)
+        SheetCaption("Asks for your fingerprint or phone PIN to open Cove. Alarms and reminders still work while it is locked.")
+        if (s.biometricLock) {
+            SheetCaption("Lock again after")
+            Segmented(
+                LockAfter.entries.map { it.label },
+                LockAfter.entries.indexOf(LockAfter.fromKey(s.lockAfter)),
+                { i -> update { it.copy(lockAfter = LockAfter.entries[i].key) } },
+                Modifier.fillMaxWidth(), fillWidth = true,
+            )
+            SettingsRow("Hide in recents", checked = s.hideInRecents, onCheck = { v -> update { it.copy(hideInRecents = v) } })
+        }
     }
 }
 

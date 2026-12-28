@@ -2,7 +2,7 @@
 
 One calm page, not a gym app: what you lift today, your weight, a Mon-Sun plan and a simple progress screen. No programme, no setup wizard, no rest timer, no session flow. Code: `feature/training/` (page, `plan/`, `progress/`, `engine/` pure logic, `voice/`), the Today card is `feature/today/WorkoutCard.kt`, data in `data/repo/TrainingRepository.kt`.
 
-## What the page shows (Me > Body > Training)
+## What the page shows (Me > Training)
 1. **Today's workout**: rows like "Bench press · 60 kg · 3 x 8". Tap a row to log it: weight stepper, reps per set as chips, one tap **Done as planned** while nothing changed (Save otherwise), "Just change today's weight", "Remove today's log". A check mark once logged. **Add exercise** adds to today's weekday. Nothing planned: "Nothing planned for today." with **Plan today** and a hint that the mic works too.
 2. **Weight suggestion**, only here and on Today's card (see rules below): the reason in words, **Use 62.5 kg** (changes today's weight only), x to hide it for today, and "Ask Cove" when Nano or a Gemini key is available.
 3. **Weight today**: last value, a 30 day sparkline, **Add weight** (numeric keypad) or Edit.

@@ -15,6 +15,8 @@ Send with `adb shell am start -n app.cove.companion/.MainActivity <extras>`.
 | `--es route <route>` | Start on a route (`alarms`, `money/categories`, `sync/conflict`, `brief`, `one-thing`, ...; see `navigation/Routes.kt`) |
 | `--es tab plan --es segment 0 --es sheet categories --es title Dentist` | Open a Plan tab view, segment, sheet or prefilled title |
 | `--es suggest late-night` | Fake a 1:40 am phone use for the late-night suggestion |
+| `--ei limitSeconds N` | App limits: N seconds a day instead of the chosen minutes |
+| `--ez fakeSteps true` | Made-up steps on Today's action cards instead of the AI |
 | `--es briefAt 51/124` | Freeze the brief player at elapsed/total seconds |
 | `--es setupCode cove-setup:1:...`, `--ez forgetCredentials true`, `--es sheet supabase\|google\|drive\|gemini\|code` (with `--es route connect`) | Fill or wipe stored credentials; open a Connect services sheet |
 | `--ez offline true` | Force the offline look |

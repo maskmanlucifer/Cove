@@ -35,6 +35,9 @@ class MeViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setReadDetails(on: Boolean) = c.assistantPrefs.setReadDetails(on)
 
+    /** This device's app limits. */
+    val appLimits: StateFlow<app.cove.companion.feature.limits.AppLimits> = c.appLimits.limits
+
     /** This device's "Payments from messages" mode. */
     val captureMode: StateFlow<CaptureMode> = c.smsCapturePrefs.mode
 

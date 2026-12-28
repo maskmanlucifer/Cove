@@ -3,7 +3,7 @@ package app.cove.companion.feature.me
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** One-line value shown on the Me > Body > Training row, e.g. "Today: Push · 3 exercises". */
+/** One-line value shown on the Me > Training row, e.g. "Today: Push · 3 exercises". */
 interface TrainingSummary {
     /** Current row value. */
     val value: StateFlow<String>

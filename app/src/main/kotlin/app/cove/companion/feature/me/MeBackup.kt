@@ -1,40 +1,59 @@
 package app.cove.companion.feature.me
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.cove.companion.data.local.entity.SettingsEntity
+import app.cove.companion.data.media.PhotoQuality
+import app.cove.companion.design.components.Segmented
 import app.cove.companion.design.components.GuideBanner
 import app.cove.companion.design.components.PillButton
 import app.cove.companion.feature.plan.PlanSheet
 
-/** Confirmation sheet for "Back up now" ([restore] false) and "Restore from backup" ([restore] true). */
+/** "Backup and photos": back up now, how photos are kept, and the way to [RestoreSheet]. */
 @Composable
-fun BackupSheet(restore: Boolean, vm: MeViewModel, onDismiss: () -> Unit, openConnect: () -> Unit = {}) {
-    val ui by vm.backup.collectAsState()
+fun BackupSheet(s: SettingsEntity, vm: MeViewModel, openRestore: () -> Unit, onDismiss: () -> Unit, openConnect: () -> Unit) {
     PlanSheet(onDismiss, gap = 16) {
-        SheetHeading(if (restore) "Restore from backup" else "Back up now")
-        SheetCaption(
-            if (restore) "Brings back everything from your latest backup in Google Drive. Works on a fresh Cove before you add your own entries."
-            else "Saves a copy of your data in the Cove folder on your Google Drive, plus your journal as readable text. Cove keeps the last 12 months.",
+        SheetHeading("Backup and photos")
+        SheetCaption("Saves a copy of your data in the Cove folder on your Google Drive, plus your journal as readable text. Cove keeps the last 12 months.")
+        BackupAction(vm, "Back up now", "Backing up…", vm::backUp) { onDismiss(); openConnect() }
+        SheetCaption("Photo quality")
+        Segmented(
+            PhotoQuality.all.map(PhotoQuality::label),
+            PhotoQuality.all.indexOf(s.photoQuality).coerceAtLeast(0),
+            { i -> vm.update { it.copy(photoQuality = PhotoQuality.all[i]) } },
+            Modifier.fillMaxWidth(), fillWidth = true,
         )
-        ui.message?.let { SheetCaption(it) }
-        if (ui.needsConnect) {
-            PillButton("Open Connect services", { onDismiss(); openConnect() }, Modifier.fillMaxWidth(), height = 52.dp)
-            return@PlanSheet
+        SheetCaption(photoQualityHelp(s.photoQuality))
+        Column {
+            SettingsRow("Upload photos on Wi-Fi only", checked = s.uploadOnWifiOnly, onCheck = { v -> vm.update { it.copy(uploadOnWifiOnly = v) } })
+            RowDivider()
+            SettingsRow("Restore from backup", onClick = openRestore)
         }
-        PillButton(
-            when {
-                ui.busy -> if (restore) "Restoring…" else "Backing up…"
-                restore -> "Restore"
-                else -> "Back up now"
-            },
-            { if (restore) vm.restore() else vm.backUp() },
-            Modifier.fillMaxWidth(), height = 52.dp,
-        )
     }
+}
+
+/** Confirmation for "Restore from backup". [onBack] returns to [BackupSheet]; [onLeave] closes the sheets for good. */
+@Composable
+fun RestoreSheet(vm: MeViewModel, onBack: () -> Unit, onLeave: () -> Unit, openConnect: () -> Unit) {
+    PlanSheet(onBack, gap = 16) {
+        SheetHeading("Restore from backup")
+        SheetCaption("Brings back everything from your latest backup in Google Drive. Works on a fresh Cove before you add your own entries.")
+        BackupAction(vm, "Restore", "Restoring…", vm::restore) { onLeave(); openConnect() }
+    }
+}
+
+/** The result message and the main button, which becomes "Open Connect services" when Drive is not connected. */
+@Composable
+private fun BackupAction(vm: MeViewModel, label: String, busyLabel: String, run: () -> Unit, connect: () -> Unit) {
+    val ui by vm.backup.collectAsState()
+    ui.message?.let { SheetCaption(it) }
+    if (ui.needsConnect) PillButton("Open Connect services", connect, Modifier.fillMaxWidth(), height = 52.dp)
+    else PillButton(if (ui.busy) busyLabel else label, run, Modifier.fillMaxWidth(), height = 52.dp)
 }
 
 /** Banner under the Me header when sync stopped: a plain sentence and one button. */

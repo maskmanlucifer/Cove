@@ -68,7 +68,7 @@ class RecoveryActions(private val context: Context) {
     }
 
     /**
-     * "Start fresh": the same full reset as Me > Clear all data. Stops alarms and jobs and records the `pending_wipe`
+     * "Start fresh": the same full reset as Me > Privacy and clear data > Clear all data. Stops alarms and jobs and records the `pending_wipe`
      * marker; the files, preferences, credentials and Keystore keys are removed at the start of the next process
      * (see [DeviceWipe]), so the reset is finished even if the app dies before [restart] completes.
      */

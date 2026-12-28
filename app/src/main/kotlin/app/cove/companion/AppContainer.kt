@@ -207,6 +207,9 @@ class AppContainer(private val context: Context, val clock: Clock = Clock.System
 
     /** Hide-until state of Today's Next card (survives restarts). */
     val nextCard = NextCardMemory(context.applicationContext)
+    val stepStore = app.cove.companion.feature.today.StepStore(context.applicationContext)
+    val appLimits = app.cove.companion.feature.limits.AppLimitPrefs(context.applicationContext)
+    val actionMemory = app.cove.companion.feature.today.ActionMemory(context.applicationContext)
     val moodMemory = app.cove.companion.feature.today.MoodMemory(context.applicationContext)
 
     private val httpClient by lazy { HttpClient(OkHttp) }
@@ -325,6 +328,7 @@ class AppContainer(private val context: Context, val clock: Clock = Clock.System
             category = listOf(nano, gemini),
             advice = listOf(nano, gemini),
             match = listOf(gemini),
+            steps = listOf(nano, gemini),
         )
         val router = AiRouter(providers, AiPolicy(foreground) { connectivity.online.value }, speechLog = { line ->
             app.cove.companion.ai.speech.SpeechLogBook.add(line)

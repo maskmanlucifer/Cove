@@ -164,6 +164,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.cove.companion.feature.limits.AppLimitService.sync(this)
         container.appLock.onForeground()
     }
 
@@ -220,6 +221,8 @@ class MainActivity : FragmentActivity() {
         }
         BriefDebug.frozen = intent.getStringExtra("briefAt")?.split("/")?.let { it[0].toInt() to it[1].toInt() }
         ConnectivityMonitor.forceOffline = intent.getBooleanExtra("offline", false)
+        intent.getIntExtra("limitSeconds", 0).takeIf { it > 0 }?.let { app.cove.companion.feature.limits.AppLimitsDebug.limitMs = it * 1000L }
+        app.cove.companion.feature.today.StepsDebug.fake = intent.getBooleanExtra("fakeSteps", false)
         intent.getStringExtra("crashTest")?.let(::debugCrashTest)
         intent.getStringExtra("captureMode")?.let {
             container.smsCapturePrefs.setMode(app.cove.companion.data.sms.CaptureMode.of(it), System.currentTimeMillis())

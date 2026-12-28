@@ -21,6 +21,8 @@ import app.cove.companion.ai.model.Sensitivity
 import app.cove.companion.ai.model.SpeechEngineInfo
 import app.cove.companion.ai.model.SpeechSession
 import app.cove.companion.ai.speech.SpeechDebug
+import app.cove.companion.ai.model.StepsItem
+import app.cove.companion.ai.model.StepsRequest
 import app.cove.companion.ai.model.Summary
 import app.cove.companion.ai.model.TypedSession
 import app.cove.companion.ai.model.VoiceIntent
@@ -124,6 +126,12 @@ class DefaultAiService(
         if (pairs.isEmpty()) return AiResult.Failed(AiError.Unavailable("Nothing to check"))
         if (pairs.size > SameRequest.MAX_BATCH) return AiResult.Failed(AiError.Unavailable("Too many at once"))
         return router.route(Capability.Match, Sensitivity.Everyday, providers.match) { it.same(SameRequest(pairs)) }
+    }
+
+    override suspend fun makeSteps(items: List<StepsItem>): AiResult<List<List<String>>> {
+        if (items.isEmpty()) return AiResult.Failed(AiError.Unavailable("Nothing to break down"))
+        if (items.size > StepsRequest.MAX_BATCH) return AiResult.Failed(AiError.Unavailable("Too many at once"))
+        return router.route(Capability.Steps, Sensitivity.Everyday, providers.steps) { it.steps(StepsRequest(items)) }
     }
 
     override suspend fun status(): AiStatus = router.status()

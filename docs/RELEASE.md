@@ -28,7 +28,7 @@ Backend keys (`supabaseUrl`, `supabaseAnonKey`, `googleWebClientId`) come from `
 ```
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
-Updating over a build signed with a different key needs an uninstall first (this wipes local data unless it is backed up from Me > Back up now). Debug extras (`--ez seed true` and friends) only exist in debug builds.
+Updating over a build signed with a different key needs an uninstall first (this wipes local data unless it is backed up from Me > Backup and photos). Debug extras (`--ez seed true` and friends) only exist in debug builds.
 
 ## 4. R8 / keep rules
 `app/proguard-rules.pro` keeps what reflection or JNI needs:

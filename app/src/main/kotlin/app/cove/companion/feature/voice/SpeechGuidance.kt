@@ -54,7 +54,7 @@ fun speechGuidance(failure: SpeechFailure, micStep: PermissionStep = PermissionS
     )
     SpeechFailure.Other -> Guidance(
         "Voice isn’t working right now.", " Try again, or type it.",
-        "Me > Voice check shows what went wrong.",
+        "The check in Me > Voice shows what went wrong.",
         FixAction.TryAgain, FixAction.TypeInstead,
     )
 }

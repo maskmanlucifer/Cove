@@ -15,9 +15,10 @@ Cloud features are **bring your own**: sync through your own Supabase project, f
 | | |
 |---|---|
 | **Alarms and nudges** | Gentle-rise alarms, bedtime wind-down, bundled reminders |
-| **To-dos and plan** | Categories, schedule view, "one thing" focus mode |
+| **To-dos and plan** | Categories, schedule view, and action cards on Today: one thing at a time with Done and Later, and progress for the day |
 | **Habits and training** | Daily habits with streaks, a simple weekday workout plan |
 | **Money** | Spending by category and budget; payments can be read from bank and wallet SMS, on your phone only |
+| **App limits** | Closes Instagram, YouTube and other apps you choose when their daily minutes are used up |
 | **Journal** | Text, photos and voice notes in one entry, searchable |
 | **Morning brief** | A spoken summary of your day, ready by your wake time |
 | **Voice** | Say "add milk to my to-dos" or "I spent 250 on lunch". Rules first, on-device AI where available, Gemini optional |
@@ -28,7 +29,7 @@ Cloud features are **bring your own**: sync through your own Supabase project, f
 - The database is encrypted with SQLCipher (AES-256). Its key is sealed by a non-exportable Android Keystore key and never leaves the phone.
 - Optional biometric app lock, with content hidden in recents and screenshots.
 - Service credentials you enter are stored encrypted, outside backups and logs.
-- Journal text and long transcripts are never sent to any AI service. Gemini only ever sees short, non-journal text such as a spoken command.
+- Journal text and long transcripts are never sent to any AI service. Gemini only ever sees short, non-journal text, such as a spoken command or, when you tap "Break into steps", the titles and times of today's items.
 - Supabase tables use row-level security, so each signed-in user only ever sees their own rows.
 
 Details, including the honest trade-offs of the lock design: [`docs/SECURITY.md`](docs/SECURITY.md).

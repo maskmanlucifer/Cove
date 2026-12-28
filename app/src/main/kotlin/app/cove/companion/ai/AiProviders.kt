@@ -10,6 +10,7 @@ import app.cove.companion.ai.provider.EmbeddingProvider
 import app.cove.companion.ai.provider.IntentProvider
 import app.cove.companion.ai.provider.MatchProvider
 import app.cove.companion.ai.provider.SpeechProvider
+import app.cove.companion.ai.provider.StepsProvider
 import app.cove.companion.ai.provider.SummaryProvider
 
 /** Every provider, grouped by capability and in the order the router tries them. */
@@ -23,6 +24,7 @@ data class AiProviders(
     val category: List<CategoryProvider> = emptyList(),
     val advice: List<AdviceProvider> = emptyList(),
     val match: List<MatchProvider> = emptyList(),
+    val steps: List<StepsProvider> = emptyList(),
 ) {
     /** The providers of [capability], in order. */
     fun of(capability: Capability): List<AiProvider> = when (capability) {
@@ -35,5 +37,6 @@ data class AiProviders(
         Capability.Category -> category
         Capability.Advice -> advice
         Capability.Match -> match
+        Capability.Steps -> steps
     }
 }

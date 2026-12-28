@@ -12,7 +12,7 @@ object Routes {
     const val Brief = "brief"
     const val OneThing = "one-thing"
 
-    /** Training home, opened from Me > Body > Training. */
+    /** Training home, opened from Me > Training. */
     const val Training = "training"
 
     const val Alarms = "alarms"

@@ -12,6 +12,7 @@ import app.cove.companion.ai.model.ParsedIntents
 import app.cove.companion.ai.model.SamePair
 import app.cove.companion.ai.model.SpeechEngineInfo
 import app.cove.companion.ai.model.SpeechSession
+import app.cove.companion.ai.model.StepsItem
 import app.cove.companion.ai.model.Summary
 import app.cove.companion.ai.model.TypedSession
 import app.cove.companion.ai.model.VoiceIntent
@@ -83,6 +84,13 @@ interface AiService {
      * message text. Fails with [app.cove.companion.ai.model.AiError.NeedsConfig] when no cloud model is set up.
      */
     suspend fun samePayments(pairs: List<SamePair>): AiResult<List<Boolean>>
+
+    /**
+     * Small steps for each of [items] (at most [app.cove.companion.ai.model.StepsRequest.MAX_BATCH]), in order; an empty
+     * list means the item is already one action. Everyday data, manual use only (the "Break into steps" button): only
+     * titles and times are sent, never notes or places.
+     */
+    suspend fun makeSteps(items: List<StepsItem>): AiResult<List<List<String>>>
 
     /** What each capability can use right now and why not, for settings screens. */
     suspend fun status(): AiStatus

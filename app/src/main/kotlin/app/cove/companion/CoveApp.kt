@@ -63,6 +63,7 @@ class CoveApp : Application() {
         }
         CrashHandler.guarded("start:training") { app.cove.companion.feature.training.LiveTrainingSummary.install(c) }
         CrashHandler.guarded("start:nudges") { NudgeScheduler(this, c).start(c.appScope) }
+        CrashHandler.guarded("start:app-limits") { app.cove.companion.feature.limits.AppLimitService.sync(this) }
         CrashHandler.guarded("start:widgets") { WidgetUpdater.start(this, c, c.appScope) }
     }
 }

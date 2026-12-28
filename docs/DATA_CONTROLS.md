@@ -1,6 +1,6 @@
 # Data controls
 
-## Clear all data (Me > Clear all data, also in the Privacy sheet)
+## Clear all data (Me > Privacy and clear data > Clear all data)
 
 One option. It returns Cove to a factory-new state on this phone, exactly like a fresh install.
 

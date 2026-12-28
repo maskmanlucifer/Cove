@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
-/** The Me > Body > Training row: "Today: Push · 3 exercises", or "Not planned". */
+/** The Me > Training row: "Today: Push · 3 exercises", or "Not planned". */
 class LiveTrainingSummary(private val c: AppContainer) : TrainingSummary {
     private val _value = MutableStateFlow(TodayWorkout.summary(emptyList()))
     override val value: StateFlow<String> = _value

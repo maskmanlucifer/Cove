@@ -12,6 +12,7 @@ import app.cove.companion.ai.model.Location
 import app.cove.companion.ai.model.ParsedIntents
 import app.cove.companion.ai.model.ProviderRef
 import app.cove.companion.ai.model.SpeechSession
+import app.cove.companion.ai.model.StepsRequest
 import app.cove.companion.ai.model.Summary
 import java.io.File
 
@@ -74,6 +75,11 @@ interface CategoryProvider : AiProvider {
 /** One-sentence second opinion on a lift's weight (ordinary workout data). */
 interface AdviceProvider : AiProvider {
     suspend fun advise(request: AdviceRequest): AiResult<String>
+}
+
+/** Breaks today's to-dos and events into small steps (titles and times only); one list per item, empty when it is one action. */
+interface StepsProvider : AiProvider {
+    suspend fun steps(request: StepsRequest): AiResult<List<List<String>>>
 }
 
 /** Decides whether payments found in messages repeat expenses the user already has (names and times only). */

@@ -21,6 +21,10 @@ object Notifications {
     /** Payments found in new messages: quiet (no sound, no pop-up), see `docs/SMS_IMPORT.md`. */
     const val CHANNEL_PAYMENTS = "payments"
 
+    /** The permanent notification Android requires while app limits are watched. */
+    const val CHANNEL_APP_LIMITS = "app_limits"
+    const val ID_APP_LIMITS = 4401
+
     const val ID_ALARM_RING = 4101
     const val ID_WIND_DOWN = 4102
     const val ID_ALARM_MISSED = 4103
@@ -54,6 +58,10 @@ object Notifications {
                 },
                 NotificationChannel(CHANNEL_NUDGES, "Nudges", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Quiet suggestions, like winding down for bed"
+                },
+                NotificationChannel(CHANNEL_APP_LIMITS, "App limits", NotificationManager.IMPORTANCE_MIN).apply {
+                    description = "Shows that app limits are on. You can hide it."
+                    setShowBadge(false)
                 },
                 NotificationChannel(CHANNEL_PAYMENTS, "Payments", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Payments found in your messages, with Add and Skip. Always quiet."

@@ -23,9 +23,9 @@ import app.cove.companion.design.CoveType
 import app.cove.companion.design.TextScales
 import app.cove.companion.design.components.CoveText
 import app.cove.companion.design.components.ButtonKind
+import app.cove.companion.design.components.Hairline
 import app.cove.companion.design.components.PillButton
 import app.cove.companion.data.local.entity.SettingsEntity
-import app.cove.companion.data.media.PhotoQuality
 import app.cove.companion.feature.onboarding.WakeWheel
 import app.cove.companion.design.components.Segmented
 import app.cove.companion.data.sms.CaptureMode
@@ -34,65 +34,51 @@ import app.cove.companion.feature.money.live.PaymentsPermissionGuide
 import app.cove.companion.feature.money.live.PaymentsPrivacyNote
 import app.cove.companion.feature.money.live.rememberPaymentsAccess
 import app.cove.companion.feature.plan.PlanSheet
-import app.cove.companion.feature.security.LockAfterSheet
+import app.cove.companion.feature.security.AppLockSheet
 import app.cove.companion.feature.security.LockUnavailableSheet
 import app.cove.companion.feature.plan.TitleField
 
 /** Which Me sheet is open. */
-enum class MeSheet { Name, Wake, Brief, OneThing, Spoken, Details, Nudges, Motion, Look, Privacy, PhotoQuality, Backup, Restore, LockAfter, LockUnavailable, VoiceCheck, ForgetMessages, ClearSpending, ClearData, PaymentsFromMessages }
+enum class MeSheet { Name, Brief, Wake, Limits, Look, Voice, VoiceCheck, Lock, LockUnavailable, PaymentsFromMessages, ForgetMessages, Backup, Restore, Privacy, ClearSpending, ClearData }
 
-/** Hosts whichever sheet [sheet] names, reading and writing through [vm]. */
+/**
+ * Hosts whichever sheet [sheet] names, reading and writing through [vm]. [onOpen] switches to another sheet; a sheet
+ * opened from another one goes back to it when closed.
+ */
 @Composable
-fun MeSheets(sheet: MeSheet?, s: SettingsEntity, vm: MeViewModel, briefPlay: () -> Unit = {}, openConnect: () -> Unit = {}, onOpen: (MeSheet) -> Unit = {}, onDismiss: () -> Unit) {
+fun MeSheets(sheet: MeSheet?, s: SettingsEntity, vm: MeViewModel, briefPlay: () -> Unit = {}, openConnect: () -> Unit = {}, onOpen: (MeSheet) -> Unit, onDismiss: () -> Unit) {
     when (sheet) {
         null -> Unit
         MeSheet.Name -> NameSheet(s.displayName, { n -> vm.update { it.copy(displayName = n.trim()) } }, onDismiss)
-        MeSheet.Wake -> WakeSheet(s.wakeMinutes, vm::setWake, onDismiss)
+        MeSheet.Wake -> WakeSheet(s.wakeMinutes, vm::setWake) { onOpen(MeSheet.Brief) }
         MeSheet.Brief -> PlanSheet(onDismiss, gap = 16) { close ->
             SheetHeading("Morning brief")
             OnOffSegment(s.briefOn) { on -> vm.update { it.copy(briefOn = on) } }
             SheetCaption("A short spoken summary of your day, ready when you wake.")
+            Column {
+                SettingsRow("Wake-up time", value = clockLabel(s.wakeMinutes), onClick = { onOpen(MeSheet.Wake) })
+                BriefSettingsRows()
+            }
             PillButton("Play today’s brief", { close(); briefPlay() }, Modifier.fillMaxWidth(), height = 52.dp)
         }
-        MeSheet.OneThing -> PlanSheet(onDismiss, gap = 16) {
-            SheetHeading("One-thing mode")
-            OnOffSegment(s.oneThingMode) { on -> vm.update { it.copy(oneThingMode = on, oneThingUntil = 0) } }
-            SheetCaption("Today shows only the next thing to do, so you can focus. Turn it off here any time.")
+        MeSheet.Limits -> app.cove.companion.feature.limits.AppLimitsSheet(onDismiss)
+        MeSheet.Voice -> PlanSheet(onDismiss, gap = 16) {
+            val details by vm.readDetails.collectAsState()
+            SheetHeading("Voice")
+            Column {
+                SettingsRow("Spoken replies", checked = s.spokenReplies, onCheck = { on -> vm.update { it.copy(spokenReplies = on) } })
+                SheetCaption("Cove answers out loud after you speak to it.")
+            }
+            Column {
+                SettingsRow("Understand details", checked = details, onCheck = vm::setReadDetails)
+                SheetCaption("Finds dates, amounts and phone numbers in what you say. It runs on this phone and nothing leaves it. It downloads once, on Wi-Fi.")
+            }
+            SettingsRow("Voice not working? Check it", onClick = { onOpen(MeSheet.VoiceCheck) })
         }
-        MeSheet.VoiceCheck -> app.cove.companion.feature.voice.VoiceCheckSheet(onDismiss)
-        MeSheet.Spoken -> PlanSheet(onDismiss, gap = 16) {
-            SheetHeading("Spoken replies")
-            OnOffSegment(s.spokenReplies) { on -> vm.update { it.copy(spokenReplies = on) } }
-            SheetCaption("Cove answers out loud after you speak to it.")
-        }
-        MeSheet.Details -> PlanSheet(onDismiss, gap = 16) {
-            val on by vm.readDetails.collectAsState()
-            SheetHeading("Understand details")
-            OnOffSegment(on) { vm.setReadDetails(it) }
-            SheetCaption("When Cove does not understand something you say, a small model on this phone looks for dates, amounts and phone numbers in it and drafts a reminder or an expense. Nothing leaves your phone. It downloads once, on Wi-Fi.")
-        }
-        MeSheet.Nudges -> PlanSheet(onDismiss, gap = 16) {
-            SheetHeading("Nudges")
-            Segmented(
-                listOf("As they come", "Bundled", "Brief only"),
-                NudgeModes.indexOf(s.nudgeMode).coerceAtLeast(0),
-                { i -> vm.update { it.copy(nudgeMode = NudgeModes[i]) } },
-                Modifier.fillMaxWidth(), fillWidth = true,
-            )
-            SheetCaption(nudgeHelp(s.nudgeMode))
-        }
-        MeSheet.Motion -> PlanSheet(onDismiss, gap = 16) {
-            SheetHeading("Reduce motion")
-            Segmented(
-                listOf("System", "On", "Off"),
-                MotionModes.indexOf(s.reduceMotion).coerceAtLeast(0),
-                { i -> vm.update { it.copy(reduceMotion = MotionModes[i]) } },
-                Modifier.fillMaxWidth(), fillWidth = true,
-            )
-            SheetCaption("When on, screens fade for a moment instead of sliding. System follows your phone’s animation setting.")
-        }
+        MeSheet.VoiceCheck -> app.cove.companion.feature.voice.VoiceCheckSheet { onOpen(MeSheet.Voice) }
+        MeSheet.Lock -> AppLockSheet(s, vm::update, onUnavailable = { onOpen(MeSheet.LockUnavailable) }, onDismiss)
         MeSheet.Look -> PlanSheet(onDismiss, gap = 16) {
-            SheetHeading("Look and text size")
+            SheetHeading("Look")
             SheetCaption("Appearance")
             Segmented(
                 listOf("System", "Light", "Dark"),
@@ -107,12 +93,19 @@ fun MeSheets(sheet: MeSheet?, s: SettingsEntity, vm: MeViewModel, briefPlay: () 
                 { i -> vm.update { it.copy(textScale = TextScales.options[i].second) } },
                 Modifier.fillMaxWidth(), fillWidth = true,
             )
+            SheetCaption("Reduce motion")
+            Segmented(
+                listOf("System", "On", "Off"),
+                MotionModes.indexOf(s.reduceMotion).coerceAtLeast(0),
+                { i -> vm.update { it.copy(reduceMotion = MotionModes[i]) } },
+                Modifier.fillMaxWidth(), fillWidth = true,
+            )
         }
-        MeSheet.Privacy -> PrivacySheet(onDismiss) { onDismiss(); onOpen(MeSheet.ClearData) }
-        MeSheet.PaymentsFromMessages -> PaymentsSheet(vm, onDismiss)
-        MeSheet.ForgetMessages -> PlanSheet(onDismiss, gap = 16) { close ->
+        MeSheet.Privacy -> PrivacySheet(onDismiss, onClearSpending = { onOpen(MeSheet.ClearSpending) }, onClearAll = { onOpen(MeSheet.ClearData) })
+        MeSheet.PaymentsFromMessages -> PaymentsSheet(vm, onForget = { onOpen(MeSheet.ForgetMessages) }, onDismiss)
+        MeSheet.ForgetMessages -> PlanSheet({ onOpen(MeSheet.PaymentsFromMessages) }, gap = 16) { close ->
             val context = LocalContext.current
-            SheetHeading("Forget imported-message history")
+            SheetHeading("Forget message history or payees")
             SheetCaption("Cove will no longer remember which messages it has already looked at. Your expenses stay exactly as they are. Next time, Cove checks for repeats against your expenses.")
             PillButton("Forget history", { vm.forgetImportedMessages(); Toast.makeText(context, "Message history forgotten", Toast.LENGTH_SHORT).show(); close() }, Modifier.fillMaxWidth(), height = 52.dp)
             SheetCaption("Cove also remembers how you tagged payees, so the next payment to the same shop or QR is tagged like last time. You can forget that on its own: your expenses and their tags stay as they are.")
@@ -130,25 +123,15 @@ fun MeSheets(sheet: MeSheet?, s: SettingsEntity, vm: MeViewModel, briefPlay: () 
             PillButton("Cancel", close, Modifier.fillMaxWidth(), kind = ButtonKind.Secondary, height = 52.dp)
         }
         MeSheet.ClearData -> app.cove.companion.feature.datacontrols.ClearDataSheet(onDismiss)
-        MeSheet.LockAfter -> LockAfterSheet(s.lockAfter, { v -> vm.update { it.copy(lockAfter = v.key) } }, onDismiss)
         MeSheet.LockUnavailable -> LockUnavailableSheet(onDismiss)
-        MeSheet.PhotoQuality -> PlanSheet(onDismiss, gap = 16) {
-            SheetHeading("Photo quality")
-            Segmented(
-                PhotoQuality.all.map(PhotoQuality::label),
-                PhotoQuality.all.indexOf(s.photoQuality).coerceAtLeast(0),
-                { i -> vm.update { it.copy(photoQuality = PhotoQuality.all[i]) } },
-                Modifier.fillMaxWidth(), fillWidth = true,
-            )
-            SheetCaption(photoQualityHelp(s.photoQuality))
-        }
-        MeSheet.Backup, MeSheet.Restore -> BackupSheet(sheet == MeSheet.Restore, vm, onDismiss, openConnect)
+        MeSheet.Backup -> BackupSheet(s, vm, openRestore = { vm.resetBackup(); onOpen(MeSheet.Restore) }, onDismiss, openConnect)
+        MeSheet.Restore -> RestoreSheet(vm, { vm.resetBackup(); onOpen(MeSheet.Backup) }, onLeave = onDismiss, openConnect)
     }
 }
 
 /** "Payments from messages": the mode, what it needs, and the privacy promise. */
 @Composable
-private fun PaymentsSheet(vm: MeViewModel, onDismiss: () -> Unit) {
+private fun PaymentsSheet(vm: MeViewModel, onForget: () -> Unit, onDismiss: () -> Unit) {
     val mode by vm.captureMode.collectAsState()
     val access = rememberPaymentsAccess()
     PlanSheet(onDismiss, gap = 16) {
@@ -157,6 +140,7 @@ private fun PaymentsSheet(vm: MeViewModel, onDismiss: () -> Unit) {
         PaymentsModePicker(mode, { m -> vm.setCaptureMode(m); if (m != CaptureMode.Off && !access.granted) access.askPermissions() })
         PaymentsPermissionGuide(mode, access)
         PaymentsPrivacyNote()
+        SettingsRow("Forget message history or payees", onClick = onForget)
     }
 }
 
@@ -207,6 +191,7 @@ private val privacyGroups = listOf(
         listOf(
             "Your entries" to "Alarms, to-dos, habits, money and journal are saved on this phone first, in an encrypted database. Cove works with no signal.",
             "Your messages" to "Money can read bank and UPI messages on this phone to find your spending. The text is read here only: never sent, synced or backed up. Only the payments you choose become expenses.",
+            "Time in apps" to "App limits read how long you use each app from Android. It is read here only and never stored or sent.",
             "Your journal" to "Journal text, photos and voice notes are never sent to an AI service. Mood and pattern summaries are made on this phone.",
         ),
     ),
@@ -215,7 +200,7 @@ private val privacyGroups = listOf(
         listOf(
             "Sync and backup (only if you set them up)" to "Changes are copied to your own Supabase database, and photos, voice notes and backups go to a Cove folder in your own Google Drive.",
             "Speech" to "Your phone turns speech into text. On phones without an offline speech model, Android may send the audio to Google to do this.",
-            "Gemini (only if you add a key)" to "Short non-journal commands (up to 160 characters), the facts for your morning brief, and expense notes with amounts removed (when you ask Review to sort them) go from this phone straight to Google with your own key. Without a key, your Supabase project may relay the same text.",
+            "Gemini (only if you add a key)" to "Short non-journal commands (up to 160 characters), the facts for your morning brief, the titles and times of today’s to-dos and events (only when you tap “Break into steps”), and expense notes with amounts removed (when you ask Review to sort them) go from this phone straight to Google with your own key. Without a key, your Supabase project may relay the same text.",
         ),
     ),
     PrivacyGroup(
@@ -227,11 +212,11 @@ private val privacyGroups = listOf(
 )
 
 @Composable
-private fun PrivacySheet(onDismiss: () -> Unit, onClear: () -> Unit) {
+private fun PrivacySheet(onDismiss: () -> Unit, onClearSpending: () -> Unit, onClearAll: () -> Unit) {
     PlanSheet(onDismiss, gap = 16) {
-        SheetHeading("Privacy and data")
+        SheetHeading("Privacy and clear data")
         Column(
-            Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+            Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             privacyGroups.forEach { group ->
@@ -243,7 +228,12 @@ private fun PrivacySheet(onDismiss: () -> Unit, onClear: () -> Unit) {
                     }
                 }
             }
-            PillButton("Clear all data…", onClear, Modifier.fillMaxWidth(), kind = app.cove.companion.design.components.ButtonKind.Secondary, height = 52.dp)
+        }
+        Column {
+            Hairline()
+            SettingsRow("Clear spending…", onClick = onClearSpending)
+            RowDivider()
+            SettingsRow("Clear all data…", onClick = onClearAll)
         }
     }
 }

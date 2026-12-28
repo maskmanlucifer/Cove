@@ -10,25 +10,14 @@ import app.cove.companion.design.TextScales
 /** Stored `theme` values in the order of the Look segmented control. */
 val ThemeModes = listOf("system", "light", "dark")
 
-/** Stored `nudgeMode` values in the order of the Nudges segmented control. */
-val NudgeModes = listOf("as_they_come", "bundled", "brief_only")
+/** Stored `nudgeMode` for three summaries a day (9 am, 1 pm, 6 pm). */
+const val CHECK_INS_ON = "bundled"
+
+/** Stored `nudgeMode` for no summaries; reminders the user set still ring. An older `brief_only` means the same. */
+const val CHECK_INS_OFF = "as_they_come"
 
 /** Stored `reduceMotion` values in the order of the segmented control. */
 val MotionModes = listOf("system", "on", "off")
-
-/** Helper line shown under the Nudges control for each mode. */
-fun nudgeHelp(mode: String) = when (mode) {
-    "as_they_come" -> "Each nudge arrives when it is due."
-    "brief_only" -> "Nothing until your morning brief."
-    else -> "Three gentle check-ins a day: 9 am, 1 pm and 6 pm."
-}
-
-/** Short label for a stored nudge mode. */
-fun nudgeLabel(mode: String) = when (mode) {
-    "as_they_come" -> "As they come"
-    "brief_only" -> "Brief only"
-    else -> "Bundled"
-}
 
 /** "6:30 am" for minutes since midnight. */
 fun clockLabel(minutes: Int): String = clockText(minutes).let { it.digits + it.suffix }

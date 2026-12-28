@@ -2,11 +2,7 @@ package app.cove.companion.feature.today
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -74,7 +69,6 @@ import app.cove.companion.design.components.CoveCard
 import app.cove.companion.design.components.easeIn
 import app.cove.companion.design.components.CoveText
 import app.cove.companion.design.components.DockClearance
-import app.cove.companion.design.components.pressable
 import app.cove.companion.design.components.PillButton
 import app.cove.companion.design.components.coveTopInset
 import app.cove.companion.design.components.OfflineNotice
@@ -97,11 +91,13 @@ private fun clockHour(context: Context) = context.container.clock.now().toLocalD
 
 private val numberWords = listOf("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
 
-/** Today tab: greeting, the single next item, a few to-dos and two quick numbers. */
+/** Today tab: greeting with the day's progress, one action card, and a few to-dos. */
 @Composable
 fun TodayScreen(nav: Nav, onOpenMe: () -> Unit = {}) {
     val vm = appViewModel { TodayViewModel(it) }
     val state by vm.state.collectAsState()
+    val done by vm.completed.collectAsState()
+    val steps by vm.steps.collectAsState()
     val evening = state.phase == DayPhase.Evening
     val c = Cove.colors
     val context = LocalContext.current
@@ -129,11 +125,6 @@ fun TodayScreen(nav: Nav, onOpenMe: () -> Unit = {}) {
     DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
     var editing by remember { mutableStateOf<EventEntity?>(null) }
     var undo by remember { mutableStateOf<EventEntity?>(null) }
-    val actions = NextActions(
-        move = { editing = it },
-        startWindDown = { scope.launch { vm.startWindDown().let { speaker.speak(windDownLine(it)) } } },
-        later = vm::snoozeCard,
-    )
     Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
@@ -150,10 +141,14 @@ fun TodayScreen(nav: Nav, onOpenMe: () -> Unit = {}) {
                 if (!offline) CoveText(state.date.longLabel(), style = CoveType.Heading, color = c.ink) else Spacer(Modifier)
                 Avatar(state.name, rememberProfilePhoto(), size = 44.dp, description = "Me and settings", onClick = onOpenMe)
             }
-            BalancedText(greeting(state), suggestion?.let { " ${it.title}" } ?: headline(state, offline), CoveType.Title)
+            BalancedText(greeting(state), suggestion?.let { " ${it.title}" } ?: headline(state), CoveType.Title)
+            if (state.actions.total > 0) DayProgress(state.actions.done, state.actions.total, onUndo = if (done != null) vm::undoComplete else null)
         }
         if (suggestion != null) SuggestionCard(suggestion, sug.detail, suggest)
-        else if (!offline) state.next?.let { NextCard(it, actions, Modifier.padding(top = if (it.windDown) 0.dp else 12.dp)) }
+        else state.windDown.let { wind ->
+            if (wind != null) WindDownCard(wind, onStart = { scope.launch { vm.startWindDown().let { speaker.speak(windDownLine(it)) } } }, onLater = vm::snoozeCard)
+            else ActionCard(state.actions, steps, onSteps = vm::makeSteps, onStep = vm::toggleStep, onDone = vm::finish, onLater = vm::later, onEdit = { editing = it.event })
+        }
         if (!offline) WorkoutCard(nav)
         if (offline) OfflineTodos(state.todos, sug.pendingTodoIds) { id, d -> vm.toggle(id, d) }
         else Column(Modifier.padding(top = 4.dp)) {
@@ -163,7 +158,7 @@ fun TodayScreen(nav: Nav, onOpenMe: () -> Unit = {}) {
                         .fillMaxWidth()
                         .easeIn(index * 40)
                         .heightIn(min = 52.dp)
-                        .toggleable(row.done, role = Role.Checkbox, onValueChange = { vm.toggle(row.id, it, row.title, index) })
+                        .toggleable(row.done, role = Role.Checkbox, onValueChange = { vm.toggle(row.id, it, index) })
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -202,8 +197,9 @@ fun TodayScreen(nav: Nav, onOpenMe: () -> Unit = {}) {
         val hour by produceState(clockHour(context)) {
             while (true) { delay(60_000); value = clockHour(context) }
         }
-        val nothingPlanned = suggestion == null && state.next == null && state.todos.isEmpty() && workoutRows == 0
-        val blocks = (if (suggestion != null || state.next != null) 3 else 0) + (if (workoutRows > 0) 3 else 0) +
+        val card = suggestion != null || state.windDown != null || state.actions.current != null
+        val nothingPlanned = !card && state.actions.total == 0 && state.todos.isEmpty() && workoutRows == 0
+        val blocks = (if (card) 4 else 0) + (if (workoutRows > 0) 3 else 0) +
             state.todos.size + (if (state.moreCount > 0) 1 else 0) + (if (state.askMood && !offline) 2 else 0) + (if (permissionIssues.isNotEmpty()) 2 else 0)
         val scene = sceneForHour(hour)
         when (val mode = todayBannerMode(blocks, nothingPlanned, offline)) {
@@ -214,10 +210,6 @@ fun TodayScreen(nav: Nav, onOpenMe: () -> Unit = {}) {
             BannerMode.Hidden -> Unit
             else -> SceneBanner(scene, mode.heightDp.dp, Modifier.fillMaxWidth().padding(top = 4.dp))
         }
-    }
-    val done by vm.completed.collectAsState()
-    done?.let { d ->
-        PlanUndoBar("Done “${d.title}”", vm::undoComplete, Modifier.align(Alignment.TopCenter))
     }
     undo?.let { gone ->
         LaunchedEffect(gone.id) {
@@ -238,53 +230,23 @@ fun TodayScreen(nav: Nav, onOpenMe: () -> Unit = {}) {
     if (suggestion != null && sug.whyOpen) WhySheet(sug.detail, suggest)
 }
 
-/** What the Next card's buttons do: open the event editor ("Edit"), start the wind-down, or hide the card for a while. */
-private class NextActions(val move: (EventEntity) -> Unit, val startWindDown: () -> Unit, val later: () -> Unit)
-
 @Composable
-private fun NextCard(next: NextItem, actions: NextActions, modifier: Modifier = Modifier) {
+private fun WindDownCard(card: WindDown, onStart: () -> Unit, onLater: () -> Unit) {
     val c = Cove.colors
-    val context = LocalContext.current
-    val time = clockText(next.minutes)
-    CoveCard(modifier, color = c.hue(if (next.windDown) HueName.Lilac else HueName.Sun).tint) {
+    val time = clockText(card.minutes)
+    CoveCard(color = c.hue(HueName.Lilac).tint) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (next.windDown) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    CoveText("Next", style = CoveType.Meta, color = c.muted)
-                    CoveText(inText(next.inMinutes), style = CoveType.Meta, color = c.muted)
-                }
-            } else CoveText("Next · ${inText(next.inMinutes)}", style = CoveType.Meta, color = c.muted)
+            CoveText("Next · ${inText(card.inMinutes)}", style = CoveType.Meta, color = c.muted)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 CoveText(time.digits, time.suffix, style = CoveType.Hero)
-                CoveText(next.title, style = CoveType.Heading)
-                next.detail?.let { CoveText(it, style = CoveType.Button.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = c.muted) }
+                CoveText("Wind down", style = CoveType.Heading)
+                card.detail?.let { CoveText(it, style = CoveType.Button.copy(fontWeight = FontWeight.Normal), color = c.muted) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (next.windDown) {
-                    PillButton("Start now", actions.startWindDown)
-                    PillButton("Later", actions.later, kind = ButtonKind.Secondary, horizontalPadding = 16.dp)
-                } else {
-                    val place = next.event?.place?.takeIf { it.isNotBlank() }
-                    if (place != null) PillButton("Directions", { openDirections(context, place) })
-                    CoveText(
-                        "Edit",
-                        Modifier.heightIn(min = 44.dp).pressable({ next.event?.let(actions.move) }, role = Role.Button).padding(horizontal = 14.dp).wrapContentHeight(Alignment.CenterVertically),
-                        style = CoveType.Button.copy(fontWeight = FontWeight.Normal),
-                        color = c.muted,
-                    )
-                }
+                PillButton("Start now", onStart)
+                PillButton("Later", onLater, kind = ButtonKind.Secondary, horizontalPadding = 16.dp)
             }
         }
-    }
-}
-
-/** Opens a maps app at [place]; says so calmly when the phone has none. */
-private fun openDirections(context: Context, place: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No maps app found on this phone.", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -297,16 +259,14 @@ private fun greeting(s: TodayState): String {
     return if (s.name.isBlank()) "$word." else "$word, ${s.name}."
 }
 
-private fun headline(s: TodayState, offline: Boolean): String {
-    if (s.phase == DayPhase.Evening && s.doneCount > 0) {
-        return " ${numberWords.getOrElse(s.doneCount) { s.doneCount.toString() }} done. That’s enough."
-    }
-    val count = s.openCount
-    if (count == 0) return if (s.next != null) " Nothing else on your list." else " A quiet stretch ahead."
-    val things = if (count == 1) "thing" else "things"
-    val first = s.next?.event?.let { clockText(s.next.minutes) }
-    if (!offline && first != null && s.next.minutes >= 180) return " Nothing before ${hourWord(s.next.minutes / 60)}."
-    return " ${numberWords.getOrElse(count) { count.toString() }} $things today."
+private fun headline(s: TodayState): String {
+    val left = s.actions.queue.size
+    val done = s.actions.done
+    fun word(n: Int) = numberWords.getOrElse(n) { n.toString() }
+    if (s.phase == DayPhase.Evening && done > 0 && (left == 0 || s.windDown != null)) return " ${word(done)} done. That’s enough."
+    val first = s.actions.current ?: return if (done > 0) " All done for today." else " A quiet stretch ahead."
+    if (first.group == ActionGroup.LaterToday && first.event != null) return " Nothing before ${hourWord(first.minutes!! / 60)}."
+    return if (done > 0) " ${word(left)} to go." else " ${word(left)} ${if (left == 1) "thing" else "things"} today."
 }
 
 private fun hourWord(h24: Int): String {

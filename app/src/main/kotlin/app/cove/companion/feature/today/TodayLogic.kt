@@ -6,7 +6,7 @@ import app.cove.companion.data.local.entity.TodoEntity
 import java.time.Instant
 import java.time.ZoneId
 
-/** How long "Later" hides the Next card. */
+/** How long "Later" hides the Wind down card. */
 const val CARD_SNOOZE_MINUTES = 30
 
 /** Epoch millis [minutes] after [now]. */
@@ -16,7 +16,7 @@ fun snoozeUntil(now: Long, minutes: Int = CARD_SNOOZE_MINUTES): Long = now + min
 fun tonightEnd(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
     Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).startOfDayMillis()
 
-/** True while the Next card is hidden by "Later" or "Start now". */
+/** True while the Wind down card is hidden by "Later" or "Start now". */
 fun cardHidden(now: Long, hiddenUntil: Long): Boolean = now < hiddenUntil
 
 /** One-thing mode is on, and its timed end (if any) has not passed. */

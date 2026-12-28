@@ -49,7 +49,7 @@ import app.cove.companion.feature.me.SheetHeading
 import app.cove.companion.feature.plan.PlanSheet
 import app.cove.companion.feature.recovery.StartFreshRule
 
-/** Me > "Clear all data": preview, optional backup, optional cloud deletion, then a fresh-install reset. */
+/** Me > Privacy and clear data > "Clear all data": preview, optional backup, optional cloud deletion, then a fresh-install reset. */
 @Composable
 fun ClearDataSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current

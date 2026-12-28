@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.cove.companion.AppContainer
+import app.cove.companion.ai.model.Capability
+import app.cove.companion.ai.model.StepsItem
+import app.cove.companion.ai.model.StepsRequest
 import app.cove.companion.core.DayPhase
 import app.cove.companion.core.dayPhase
 import app.cove.companion.core.toLocalDate
@@ -17,7 +20,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.Flow
@@ -31,15 +37,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** The single "Next" card at the top of Today. */
-data class NextItem(
-    val minutes: Int,
-    val title: String,
-    val detail: String?,
-    val inMinutes: Long,
-    val event: EventEntity? = null,
-    val windDown: Boolean = false,
-)
+/** The evening "Wind down" card. */
+data class WindDown(val minutes: Int, val detail: String?, val inMinutes: Long)
 
 data class TodoRow(val id: String, val title: String, val time: LocalDateTime?, val done: Boolean, val isNew: Boolean = false)
 
@@ -47,17 +46,15 @@ data class TodayState(
     val name: String = "",
     val phase: DayPhase = DayPhase.Morning,
     val date: LocalDate = LocalDate.now(),
-    val next: NextItem? = null,
+    /** Shown instead of the action card when bedtime is near or nothing is left to do. */
+    val windDown: WindDown? = null,
+    /** Today's action cards and progress. */
+    val actions: DayActions = DayActions(),
+    /** To-dos listed under the card; the one on the card is not repeated here. */
     val todos: List<TodoRow> = emptyList(),
-    val spentTodayPaise: Long = 0,
-    val habitsDone: Int = 0,
-    val habitsTotal: Int = 0,
-    val doneCount: Int = 0,
-    /** Open to-dos for today, including those beyond the three rows shown. */
-    val openCount: Int = 0,
+    /** Open to-dos that are on neither the card nor the rows. */
     val moreCount: Int = 0,
     val lateNight: Boolean = false,
-    val remainingBeforeNoon: Boolean = false,
     val oneThingMode: Boolean = false,
     /** Whether "How was today?" is offered right now. */
     val askMood: Boolean = false,
@@ -66,17 +63,15 @@ data class TodayState(
 )
 
 private data class Aux(
-    val expenses: List<app.cove.companion.data.local.entity.ExpenseEntity>,
-    val habits: List<app.cove.companion.data.local.entity.HabitEntity>,
-    val logs: List<app.cove.companion.data.local.entity.HabitLogEntity>,
     val newIds: Set<String>,
     val pinned: Map<String, Int>,
+    val marks: ActionMarks,
     val hiddenUntil: Long,
-    val answeredMood: java.time.LocalDate?,
+    val answeredMood: LocalDate?,
 )
 
 /**
- * When the Next card comes back after "Later" or "Start now" (epoch millis; 0 = visible).
+ * When the Wind down card comes back after "Later" or "Start now" (epoch millis; 0 = visible).
  * Kept in local preferences so it survives restarts; it is per device and never synced.
  */
 class NextCardMemory(context: Context) {
@@ -95,8 +90,17 @@ class NextCardMemory(context: Context) {
     }
 }
 
-/** A to-do ticked on Today that can still be undone. */
-data class Completed(val id: String, val title: String)
+/**
+ * The AI steps of the card on screen: [steps] is null until they were made and empty when the card is one action.
+ * [offer] is true when "Break into steps" can be used.
+ */
+data class StepsUi(val steps: List<Step>? = null, val offer: Boolean = false, val busy: Boolean = false, val failed: Boolean = false)
+
+/** Most cards broken into steps by one tap. */
+const val STEPS_PER_TAP = 12
+
+/** Something finished on Today that can still be undone: a to-do [id], or the event card [eventKey]. */
+data class Completed(val id: String? = null, val eventKey: String? = null)
 
 /** How long a ticked to-do stays listed with its Undo offer. */
 const val UNDO_MILLIS = 5000L
@@ -104,71 +108,108 @@ const val UNDO_MILLIS = 5000L
 /** Hours before this count as late night for the greeting. */
 const val LATE_NIGHT_END_HOUR = 5
 
-/** Builds [TodayState] from settings, events, alarms, to-dos, spending and habits. */
+/** Builds [TodayState] from settings, events, alarms and to-dos. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModel(private val c: AppContainer) : ViewModel() {
-    private val today = c.clock.now().toLocalDate()
-    private val dayStart = today.startOfDayMillis()
-    private val dayEnd = today.plusDays(1).startOfDayMillis() - 1
+    private fun today(): LocalDate = c.clock.now().toLocalDate()
+
+    /** The calendar day, moving on at midnight while the app stays open. */
+    private val days = minuteTick().map { today() }.distinctUntilChanged()
 
     private val pinned = MutableStateFlow<Map<String, Int>>(emptyMap())
     private var pinJob: Job? = null
 
-    /** The to-do just ticked on Today, offered for Undo until it lapses. */
+    /** What was just finished on Today, offered for Undo until it lapses. */
     val completed = MutableStateFlow<Completed?>(null)
 
-    val state: StateFlow<TodayState> = combine(
-        c.settings.settings,
-        c.plan.eventsOn(today),
-        c.plan.alarms,
-        c.todos.todos,
-        combine(c.money.expenses(dayStart, dayEnd), c.habits.habits, c.habits.logs(today, today), combine(c.voice.newTodos.ids, pinned) { n, p -> n to p }, combine(hiddenFlow(), c.moodMemory.answered, minuteTick()) { hidden, mood, _ -> hidden to mood }) { e, h, l, np, hm ->
-            Aux(e, h, l, np.first, np.second, hm.first, hm.second)
-        },
-    ) { settings, events, alarms, todos, (expenses, habits, logs, newIds, pinnedRows, hiddenUntil, answeredMood) ->
-        val now = c.clock.now().toLocalDateTime()
-        val phase = dayPhase(now.hour)
-        val nowMin = now.hour * 60 + now.minute
-        val upcoming = events.firstOrNull { it.startAt.toLocalDateTime() >= now }
-        val bedtime = alarms.firstOrNull { it.kind == "bedtime" && it.enabled }
-        val wake = alarms.firstOrNull { it.kind == "wake" && it.enabled }
-        val next = if (cardHidden(c.clock.now(), hiddenUntil)) null else when {
-            phase == DayPhase.Evening && bedtime != null -> NextItem(
-                bedtime.minutes, "Wind down",
-                wake?.let { "Screen dims · alarm ${app.cove.companion.core.clockText(it.minutes).digits}" },
-                (bedtime.minutes - nowMin).toLong(), windDown = true,
-            )
-            upcoming != null -> {
-                val t = upcoming.startAt.toLocalDateTime()
-                NextItem(
-                    t.hour * 60 + t.minute, upcoming.title,
-                    listOfNotNull(upcoming.place, upcoming.notes?.takeIf { upcoming.place == null }).joinToString(" · ").ifEmpty { null },
-                    java.time.Duration.between(now, t).toMinutes(), upcoming,
-                )
+    val state: StateFlow<TodayState> = days.flatMapLatest(::stateOn)
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayState())
+
+    private val aiReady = c.credentialStore.credentials.map { StepsDebug.fake || c.ai.status().ready(Capability.Steps) }
+    private val stepsBusy = MutableStateFlow(false)
+    private val stepsFailed = MutableStateFlow(false)
+
+    /** Steps of the current card. */
+    val steps: StateFlow<StepsUi> = combine(state, c.stepStore.all, aiReady.onStart { emit(false) }, stepsBusy, stepsFailed) { s, all, ready, busy, failed ->
+        val item = s.actions.current ?: return@combine StepsUi()
+        val made = all[stepsKey(item, s.date)]?.takeIf { it.title == item.title }?.steps
+        StepsUi(made, offer = ready && made == null, busy = busy, failed = failed)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StepsUi())
+
+    /** "Break into steps": makes steps for every card of today that has none, the one on screen first. */
+    fun makeSteps() {
+        if (stepsBusy.value) return
+        val day = state.value.date
+        val known = c.stepStore.all.value
+        val cards = state.value.actions.queue.filter { known[stepsKey(it, day)]?.title != it.title }.take(STEPS_PER_TAP)
+        stepsBusy.value = true
+        stepsFailed.value = false
+        viewModelScope.launch {
+            try {
+                for (batch in cards.chunked(StepsRequest.MAX_BATCH)) {
+                    val lists = askSteps(batch) ?: run { stepsFailed.value = true; return@launch }
+                    c.stepStore.add(
+                        batch.zip(lists).associate { (item, list) -> stepsKey(item, day) to CardSteps(item.title, day.toEpochDay(), list.map { Step(it) }) }, day,
+                    )
+                }
+            } finally {
+                stepsBusy.value = false
             }
-            else -> null
         }
-        val picked = todayRows(todos, newIds, pinnedRows, phase == DayPhase.Evening, dayStart, dayEnd)
-        val rows = picked.rows.map { TodoRow(it.id, it.title, it.dueAt?.toLocalDateTime(), it.done, isNew = it.id in newIds) }
-        val shown = habits.filter { it.showOnToday }
-        TodayState(
-            name = settings.displayName,
-            oneThingMode = oneThingActive(settings, c.clock.now()),
-            phase = phase,
-            date = today,
-            next = next,
-            todos = rows,
-            spentTodayPaise = expenses.filter { it.kind == "spent" }.sumOf { it.amountPaise },
-            habitsDone = shown.count { h -> logs.any { it.habitId == h.id } },
-            habitsTotal = shown.size,
-            doneCount = todos.count { it.done },
-            openCount = picked.openCount,
-            moreCount = picked.more,
-            lateNight = now.hour < LATE_NIGHT_END_HOUR,
-            askMood = MoodPrompt.visible(now, answeredMood),
-            loaded = true,
-        )
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayState())
+    }
+
+    private suspend fun askSteps(batch: List<ActionItem>): List<List<String>>? {
+        if (StepsDebug.fake) {
+            delay(800)
+            return batch.map { if (it.title == "Dish soap") emptyList() else listOf("Open ${it.title}", "Do the first part", "Check it is finished") }
+        }
+        return c.ai.makeSteps(batch.map { i -> StepsItem(i.title, i.minutes?.let { m -> clockText(m).let { it.digits + it.suffix } }) }).valueOrNull()
+    }
+
+    /** Ticks or unticks step [index] of [item]. */
+    fun toggleStep(item: ActionItem, index: Int) = c.stepStore.toggle(stepsKey(item, state.value.date), index)
+
+    private fun stateOn(today: LocalDate): Flow<TodayState> {
+        val dayStart = today.startOfDayMillis()
+        val dayEnd = today.plusDays(1).startOfDayMillis() - 1
+        val events = combine(c.plan.eventsOn(today), c.plan.repeatingEvents(today)) { once, repeating -> (once + repeating).distinctBy { it.id } }
+        return combine(
+            c.settings.settings,
+            events,
+            c.plan.alarms,
+            c.todos.todos,
+            combine(
+                c.voice.newTodos.ids, pinned, c.actionMemory.marks,
+                combine(hiddenFlow(), c.moodMemory.answered) { hidden, mood -> hidden to mood }, minuteTick(),
+            ) { newIds, pins, _, (hidden, mood), _ -> Aux(newIds, pins, c.actionMemory.on(today), hidden, mood) },
+        ) { settings, todays, alarms, todos, (newIds, pinnedRows, marks, hiddenUntil, answeredMood) ->
+            val at = c.clock.now()
+            val now = at.toLocalDateTime()
+            val phase = dayPhase(now.hour)
+            val nowMin = now.hour * 60 + now.minute
+            val actions = dayActions(today, at, todays, todos, marks, newIds)
+            val bedtime = alarms.firstOrNull { it.kind == "bedtime" && it.enabled }
+            val wake = alarms.firstOrNull { it.kind == "wake" && it.enabled }
+            val windDown = bedtime?.takeIf { phase == DayPhase.Evening && !cardHidden(at, hiddenUntil) && (actions.current == null || it.minutes - nowMin <= SOON_MINUTES) }?.let { b ->
+                WindDown(b.minutes, wake?.let { "Screen dims · alarm ${clockText(it.minutes).digits}" }, (b.minutes - nowMin).toLong())
+            }
+            val onCard = if (windDown == null) actions.current?.todoId else null
+            val picked = todayRows(todos.filter { it.id != onCard }, newIds, pinnedRows, phase == DayPhase.Evening, dayStart, dayEnd)
+            TodayState(
+                name = settings.displayName,
+                oneThingMode = oneThingActive(settings, at),
+                phase = phase,
+                date = today,
+                windDown = windDown,
+                actions = actions,
+                todos = picked.rows.map { TodoRow(it.id, it.title, it.dueAt?.toLocalDateTime(), it.done, isNew = it.id in newIds) },
+                moreCount = picked.more,
+                lateNight = now.hour < LATE_NIGHT_END_HOUR,
+                askMood = MoodPrompt.visible(now, answeredMood),
+                loaded = true,
+            )
+        }
+    }
 
     /** Emits the hide deadline, then 0 once it has passed so the card reappears without a refresh. */
     private fun hiddenFlow(): Flow<Long> = c.nextCard.hiddenUntil.flatMapLatest { until ->
@@ -193,7 +234,7 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** "Later": hides the Next card for [CARD_SNOOZE_MINUTES] minutes. */
+    /** "Later": hides the Wind down card for [CARD_SNOOZE_MINUTES] minutes. */
     fun snoozeCard() {
         c.nextCard.hideUntil(snoozeUntil(c.clock.now()))
     }
@@ -228,7 +269,7 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
      * Ticks or unticks a to-do. A ticked row stays in place at [index] with an Undo offer for [UNDO_MILLIS]
      * instead of vanishing and being replaced at once.
      */
-    fun toggle(id: String, done: Boolean, title: String = "", index: Int = 0) {
+    fun toggle(id: String, done: Boolean, index: Int = 0) {
         viewModelScope.launch { c.todos.setDone(id, done) }
         pinJob?.cancel()
         if (!done) {
@@ -237,7 +278,27 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
             return
         }
         pinned.value = pinned.value + (id to index)
-        completed.value = Completed(id, title)
+        offerUndo(Completed(id = id))
+    }
+
+    /** "Done" on the action card: ticks its to-do, or marks its event done for today. */
+    fun finish(item: ActionItem) {
+        pinJob?.cancel()
+        pinned.value = emptyMap()
+        if (item.todoId != null) {
+            viewModelScope.launch { c.todos.setDone(item.todoId, true) }
+            offerUndo(Completed(id = item.todoId))
+        } else {
+            c.actionMemory.setDone(today(), item.key, true)
+            offerUndo(Completed(eventKey = item.key))
+        }
+    }
+
+    /** "Later" on the action card: the next card comes forward. */
+    fun later(item: ActionItem) = c.actionMemory.later(today(), item.key, c.clock.now())
+
+    private fun offerUndo(what: Completed) {
+        completed.value = what
         pinJob = viewModelScope.launch {
             delay(UNDO_MILLIS)
             pinned.value = emptyMap()
@@ -245,9 +306,15 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Takes back the last tick. */
+    /** Takes back the last tick or "Done". */
     fun undoComplete() {
-        completed.value?.let { toggle(it.id, false) }
+        val last = completed.value ?: return
+        last.id?.let { toggle(it, false) }
+        last.eventKey?.let {
+            pinJob?.cancel()
+            completed.value = null
+            c.actionMemory.setDone(today(), it, false)
+        }
     }
 
     /** The "New" tag fades once the user has seen it. */

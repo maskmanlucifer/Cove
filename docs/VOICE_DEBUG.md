@@ -18,7 +18,7 @@ Checked and fine: permission is requested before `begin()` (the first listen sta
 - Engines: ML Kit, Android on-device recognizer, Android system recognizer (cloud-capable), typed last.
 - Guidance (`SpeechGuidance.kt`, `TroubleView`): permission -> Allow microphone / Open settings; no recognizer or language pack -> Download offline speech + Type instead; busy -> "Another app is using the microphone"; network -> offline hint; no audio activity -> mic may be muted; true silence -> "I didn't hear anything. Try again or type it." Never shown when the recognizer did not run.
 - Listening: "Getting ready" until the engine is ready, then "Say it now"; level drives the wash; partials shown live.
-- Me > Voice check: engines, why not, permission, locale, language pack, 4 s test per engine with level meter, Copy details.
+- Me > Voice > Check it: engines, why not, permission, locale, language pack, 4 s test per engine with level meter, Copy details.
 - Log: tag `CoveVoice` (debug builds) with one content-free line per engine run; the last 30 lines are also in the Voice check report.
 
 ## Debug extra
@@ -27,4 +27,4 @@ Checked and fine: permission is requested before `begin()` (the first listen sta
 
 ## If it still fails on the phone
 
-Open Me > Voice check, tap Test microphone, then Copy details and send it. Also `tools/phone.sh logs` shows `CoveVoice` lines. Read it like this: an engine "not available" with a reason points at the recognizer or pack; "ready" but "no level changes" means the mic delivers nothing (privacy switch, another app); an error code means that engine failed with that Android code.
+Open Me > Voice > Check it, tap Test microphone, then Copy details and send it. Also `tools/phone.sh logs` shows `CoveVoice` lines. Read it like this: an engine "not available" with a reason points at the recognizer or pack; "ready" but "no level changes" means the mic delivers nothing (privacy switch, another app); an error code means that engine failed with that Android code.

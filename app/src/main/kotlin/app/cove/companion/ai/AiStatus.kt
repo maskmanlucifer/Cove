@@ -18,6 +18,9 @@ data class CapabilityStatus(val capability: Capability, val providers: List<Prov
 data class AiStatus(val capabilities: List<CapabilityStatus>) {
     fun of(capability: Capability): CapabilityStatus = capabilities.first { it.capability == capability }
 
+    /** True when some provider of [capability] is set up (app state and network aside). */
+    fun ready(capability: Capability): Boolean = of(capability).providers.any { it.availability == Availability.Available }
+
     /** Language-model providers (intent parsing stands for all text capabilities) at [location]. */
     private fun states(location: Location) = of(Capability.Intent).providers.filter { it.ref.location == location }
 

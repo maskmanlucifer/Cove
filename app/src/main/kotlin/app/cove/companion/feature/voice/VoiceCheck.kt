@@ -58,7 +58,7 @@ import java.util.Locale
 private const val TEST_MS = 4_000L
 
 /**
- * Me > Voice check: which speech engines this phone offers (and why not), the microphone permission, the locale,
+ * Me > Voice > Check it: which speech engines this phone offers (and why not), the microphone permission, the locale,
  * and a 4-second live test per engine showing what each returned. "Copy details" gives a content-free report; what
  * was said is never shown or copied, only how many words were heard.
  */

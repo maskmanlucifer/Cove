@@ -78,6 +78,12 @@ object DockSwitcher {
     /** How long the page list stays up after a tap before it settles away on its own. */
     const val AUTO_COLLAPSE_MS = 4000L
 
+    /**
+     * How far a finger must move before it picks rows. The list sits level with the dots, so a smaller wobble during a
+     * tap must not change the page.
+     */
+    val DRAG_START = 20.dp
+
     val pageCount: Int get() = SwipePages.size
 
     /** Which page dot is lit for [tab]. */
@@ -93,8 +99,8 @@ object DockSwitcher {
     fun pillDescription(tab: Tab): String = "Page ${pageIndex(tab) + 1} of $pageCount, ${tab.label}. Tap to choose a page"
 
     /**
-     * The row under a finger [y] px below the top of the list's first row, rows [rowHeight] px tall. Above the list
-     * counts as the first row, so a quick flick upwards still lands; below the list (back over the dots) is no row.
+     * The row level with a finger [y] px below the top of the list's first row, rows [rowHeight] px tall. The finger may
+     * stay on the dots: only its height counts. Above the list counts as the first row; below the list is no row.
      */
     fun rowAt(y: Float, rowHeight: Float, count: Int = pageCount): Int? = when {
         y < 0f -> 0
@@ -118,8 +124,8 @@ private fun PageDots(active: Int) {
 }
 
 /**
- * Floating dock at the bottom right: the page dots above the voice orb. Tapping the dots opens the page list and a tap
- * on a row goes there. Pressing the dots and sliding onto the list moves through the pages as the finger passes each
+ * Floating dock at the bottom right: the page dots above the voice orb. Tapping the dots opens the page list beside the
+ * dock, low enough for the thumb, and a tap on a row goes there. Pressing the dots and sliding along the list moves through the pages as the finger passes each
  * row, with a light tick, and letting go keeps the page. A tap elsewhere, Back, or four seconds of nothing closes the
  * list. Place it in a full-size box.
  *
@@ -153,6 +159,7 @@ fun CoveDock(
     val coords = remember { arrayOfNulls<LayoutCoordinates>(2) }
     val rowPx = with(LocalDensity.current) { DockRowHeight.toPx() }
     val listPadPx = with(LocalDensity.current) { DockListPadding.toPx() }
+    val dragStartPx = with(LocalDensity.current) { DockSwitcher.DRAG_START.toPx() }
     val pick: (Tab) -> Unit = { tab -> expanded = false; if (tab != current) select(tab) }
     val c = Cove.colors
     val density = LocalDensity.current
@@ -170,7 +177,7 @@ fun CoveDock(
                         highlighted = hovered ?: selected,
                         onPick = pick,
                         modifier = Modifier.align(Alignment.BottomEnd)
-                            .padding(end = DockEnd, bottom = DockBarHeight + 12.dp)
+                            .padding(start = 8.dp, end = DockEnd + DockWidth + 8.dp, bottom = DockBottom)
                             .onGloballyPositioned { coords[1] = it },
                     )
                 }
@@ -200,7 +207,7 @@ fun CoveDock(
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                     if (!change.pressed) break
-                                    if (!dragging && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) dragging = true
+                                    if (!dragging && (change.position - down.position).getDistance() > dragStartPx) dragging = true
                                     if (!dragging) continue
                                     change.consume()
                                     val dots = coords[0] ?: continue
@@ -230,7 +237,7 @@ fun CoveDock(
     }
 }
 
-/** The list of pages above the dock; [highlighted] is the current page, or the row under a dragging finger. */
+/** The list of pages beside the dock; [highlighted] is the current page, or the row under a dragging finger. */
 @Composable
 private fun PageList(highlighted: Tab, onPick: (Tab) -> Unit, modifier: Modifier) {
     val c = Cove.colors
@@ -268,6 +275,9 @@ private fun PageList(highlighted: Tab, onPick: (Tab) -> Unit, modifier: Modifier
 private fun shadowColor(): Color = Cove.colors.shadow.copy(alpha = if (Cove.colors.isDark) 0.3f else 0.1f)
 
 private val DockEnd = 20.dp
+
+/** Orb or dots (48 dp) plus the capsule's padding. */
+private val DockWidth = 56.dp
 private val DockRowHeight = 48.dp
 private val DockListPadding = 6.dp
 private const val DOCK_MAX_FONT_SCALE = 1.3f
